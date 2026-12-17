@@ -1,12 +1,5 @@
 <?php
 /**
- * The plugin bootstrap file
- *
- * This file is read by WordPress to generate the plugin information in the plugin
- * admin area. This file also includes all of the dependencies used by the plugin,
- * registers the activation and deactivation functions, and defines a function
- * that starts the plugin.
- *
  * @package           Rpi_Wall
  *
  * @wordpress-plugin
@@ -21,6 +14,37 @@
  * Text Domain:       rpi-wall
  * Domain Path:       /languages
  */
+
+/**
+ * Run "composer install" in the plugin directory on activation.
+ * Must be registered at file level (not inside a class constructor), otherwise WordPress never fires it.
+ */
+function rpi_wall_run_composer_install()
+{
+    if (!file_exists(__DIR__ . '/vendor/autoload.php') && function_exists('shell_exec')) {
+        $output = shell_exec('cd ' . escapeshellarg(__DIR__) . ' && composer install --no-dev --no-interaction 2>&1');
+        error_log('rpi-wall composer install: ' . $output);
+    }
+}
+register_activation_hook(__FILE__, 'rpi_wall_run_composer_install');
+
+/*
+ * The vendor folder is not part of the repository. If it is missing (e.g. after an update)
+ * or does not contain the rpi-virtuell/php-matrix-sdk (namespace MatrixPhp), loading the
+ * plugin would cause a fatal error on every page. Show an admin notice instead and stop here.
+ */
+if (file_exists(__DIR__ . '/vendor/autoload.php')) {
+    require_once __DIR__ . '/vendor/autoload.php';
+}
+if (!class_exists('MatrixPhp\MatrixClient')) {
+    add_action('admin_notices', function () {
+        echo '<div class="notice notice-error"><p><strong>rpi Pinnwand:</strong> '
+            . 'Die Composer-Abhängigkeiten fehlen oder sind veraltet. Bitte im Plugin-Verzeichnis '
+            . '<code>' . esc_html(__DIR__) . '</code> den Befehl <code>composer install --no-dev</code> ausführen. '
+            . 'Das Plugin ist bis dahin deaktiviert.</p></div>';
+    });
+    return;
+}
 
 require_once("rpi-wall-installer.php");
 require_once("rpi-wall-ajax-handler.php");
@@ -71,6 +95,8 @@ class RpiWall
         $plugin_data = get_plugin_data(__FILE__);
 
         $this->plugin_version = $plugin_data['Version'];
+
+        $this->installer = new Wall\RPIWallInstaller();
 
         //session_start();
 
@@ -330,7 +356,6 @@ class RpiWall
 
         }, 10, 1);
 
-        $this->installer = new Wall\RPIWallInstaller();
 
         add_action('wp', function () {
 
