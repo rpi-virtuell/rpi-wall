@@ -15,6 +15,37 @@
  * Domain Path:       /languages
  */
 
+/**
+ * Run "composer install" in the plugin directory on activation.
+ * Must be registered at file level (not inside a class constructor), otherwise WordPress never fires it.
+ */
+function rpi_wall_run_composer_install()
+{
+    if (!file_exists(__DIR__ . '/vendor/autoload.php') && function_exists('shell_exec')) {
+        $output = shell_exec('cd ' . escapeshellarg(__DIR__) . ' && composer install --no-dev --no-interaction 2>&1');
+        error_log('rpi-wall composer install: ' . $output);
+    }
+}
+register_activation_hook(__FILE__, 'rpi_wall_run_composer_install');
+
+/*
+ * The vendor folder is not part of the repository. If it is missing (e.g. after an update)
+ * or does not contain the rpi-virtuell/php-matrix-sdk (namespace MatrixPhp), loading the
+ * plugin would cause a fatal error on every page. Show an admin notice instead and stop here.
+ */
+if (file_exists(__DIR__ . '/vendor/autoload.php')) {
+    require_once __DIR__ . '/vendor/autoload.php';
+}
+if (!class_exists('MatrixPhp\MatrixClient')) {
+    add_action('admin_notices', function () {
+        echo '<div class="notice notice-error"><p><strong>rpi Pinnwand:</strong> '
+            . 'Die Composer-Abhängigkeiten fehlen oder sind veraltet. Bitte im Plugin-Verzeichnis '
+            . '<code>' . esc_html(__DIR__) . '</code> den Befehl <code>composer install --no-dev</code> ausführen. '
+            . 'Das Plugin ist bis dahin deaktiviert.</p></div>';
+    });
+    return;
+}
+
 require_once("rpi-wall-installer.php");
 require_once("rpi-wall-ajax-handler.php");
 require_once("rpi-wall-form-handler.php");
@@ -57,17 +88,6 @@ class RpiWall
 
     public function __construct()
     {
-
-        function my_plugin_activate() {
-            if (!class_exists('Composer\Autoload\ClassLoader')) {
-                require_once plugin_dir_path(__FILE__) . 'vendor/autoload.php';
-            }
-
-            // Run Composer install
-//            $composer = plugin_dir_path(__FILE__) . 'composer.phar';
-            $output = shell_exec("composer install --no-dev");
-        }
-        register_activation_hook(__FILE__, 'my_plugin_activate');
 
         if (!function_exists('get_plugin_data')) {
             require_once(ABSPATH . 'wp-admin/includes/plugin.php');
